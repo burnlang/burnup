@@ -330,9 +330,14 @@ priv fun cmdRun(args: [string]) {
     if (contains(TOOLS, cmd)) {
         program = t.dir + "/bin/" + exe(cmd)
     }
-    setEnv("BURN_TOOLCHAIN", t.name)
-    setEnv("PATH", t.dir + "/bin" + pathSep() + env("PATH"))
-    var code = Process.run(program, slice(args, 2))
+    var code = 0
+    if (isWindows()) {
+        setEnv("BURN_TOOLCHAIN", t.name)
+        setEnv("PATH", t.dir + "/bin" + pathSep() + env("PATH"))
+        code = Process.run(program, slice(args, 2))
+    } else {
+        code = Process.run("env", ["BURN_TOOLCHAIN=" + t.name, "PATH=" + t.dir + "/bin:" + env("PATH"), program] + slice(args, 2))
+    }
     if (code == -1) {
         die("cannot start ${cmd}", "")
     }
@@ -461,6 +466,9 @@ priv fun cmdSelf(args: [string]) {
 
 /** The tool this program runs as: on Windows the tools are copies of burnup.exe named burn.exe, burni.exe, ... */
 priv fun actingAs(): string {
+    if (!isWindows()) {
+        return ""
+    }
     var parts = split(programPath(), "/")
     var name = lower(parts[len(parts) - 1])
     if (endsWith(name, ".exe")) {

@@ -31,7 +31,7 @@ pub fun pathSep(): string {
     return ":"
 }
 
-/** The path this program was started as, with `/` between folders. */
+/** The path this program was started as, with `/` between folders. Native executables only. */
 pub fun programPath(): string {
     unsafe {
         var p = rtProgram()
@@ -53,7 +53,7 @@ priv unsafe fun cText(s: string): int {
     return p
 }
 
-/** Sets an environment variable for this program and the programs it starts. */
+/** Sets an environment variable for this program and the programs it starts. Native executables only. */
 pub fun setEnv(name: string, value: string) {
     unsafe {
         var n = cText(name)

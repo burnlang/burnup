@@ -75,8 +75,15 @@ pub fun platform(): string {
 }
 
 pub fun git(args: [string]): ProcessOutput {
-    setEnv("GIT_TERMINAL_PROMPT", "0")
-    return Process.output("git", args)
+    if (isWindows()) {
+        setEnv("GIT_TERMINAL_PROMPT", "0")
+        return Process.output("git", args)
+    }
+    var full = ["GIT_TERMINAL_PROMPT=0", "git"]
+    for (a in args) {
+        full.push(a)
+    }
+    return Process.output("env", full)
 }
 
 /** The `burn` program of the toolchain in `dir`. */
