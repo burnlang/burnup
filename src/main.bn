@@ -10,7 +10,7 @@ import "win.bn"
 import "std/math"
 import "std/time"
 
-const VERSION = "0.2.0"
+const VERSION = "0.3.0"
 
 priv fun help() {
     print(bold("burnup") + " " + VERSION + " - installs and switches Burn versions")
@@ -437,12 +437,18 @@ priv fun cmdSetup(args: [string]) {
 
 /**
  * Windows cannot delete a program while it runs, but it can move it within its drive: burnup.exe goes to the temp
- * folder, or next to the Burn folder when the temp folder is on another drive, so the Burn folder can be removed.
+ * folder, or next to the Burn folder when the temp folder is on another drive (where moving copies the file and
+ * leaves the running one in place), so the Burn folder can be removed.
  */
 priv fun moveSelfAway() {
     var name = "burnup-uninstalled-${nowMs()}.exe"
-    if (env("TEMP") != "" && Files.rename(selfPath(), slashes(env("TEMP")) + "/" + name)) {
-        return
+    if (env("TEMP") != "") {
+        var temp = slashes(env("TEMP")) + "/" + name
+        Files.rename(selfPath(), temp)
+        if (!Files.isFile(selfPath())) {
+            return
+        }
+        Files.remove(temp)
     }
     Files.rename(selfPath(), parentDir(burnHome()) + "/." + name)
 }

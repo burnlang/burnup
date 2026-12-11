@@ -14,6 +14,17 @@ curl -fsSL https://raw.githubusercontent.com/burnlang/burnup/master/install.sh |
 This installs burnup, the newest Burn and [ash](https://github.com/burnlang/ash), the package manager, into
 `~/.burn` and adds `~/.burn/bin` to your `PATH`.
 
+On Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/burnlang/burnup/master/install.ps1 | iex
+```
+
+This installs the same into `%USERPROFILE%\.burn` and adds its `bin` folder to your user `PATH`. Options go after
+a script block: `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/burnlang/burnup/master/install.ps1))) -Toolchain 26.1 -NoAsh`
+(`-Prefix`, `-Toolchain`, `-NoAsh`, `-NoModifyPath`). On Windows, versions come from releases only, and the tools in
+`bin` are copies of `burnup.exe` that run the active version.
+
 ## Versions
 
 ```sh
