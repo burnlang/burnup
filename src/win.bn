@@ -1,0 +1,65 @@
+import "std/memory"
+import "std/process"
+
+@Extern("burn_rt_program")
+priv fun rtProgram(): int
+
+@Extern("burn_release")
+priv fun rtRelease(p: int): int
+
+@Extern("setenv", windows: "_putenv_s")
+priv fun cSetenv(name: int, value: int, overwrite: int): Int32
+
+/** Whether burnup runs on Windows. */
+pub fun isWindows(): bool {
+    return env("OS") == "Windows_NT"
+}
+
+/** `name` with `.exe` on Windows, where programs need it. */
+pub fun exe(name: string): string {
+    if (isWindows()) {
+        return name + ".exe"
+    }
+    return name
+}
+
+/** The separator between the folders of `PATH`. */
+pub fun pathSep(): string {
+    if (isWindows()) {
+        return ";"
+    }
+    return ":"
+}
+
+/** The path this program was started as, with `/` between folders. Native executables only. */
+pub fun programPath(): string {
+    unsafe {
+        var p = rtProgram()
+        if (p == 0) {
+            return ""
+        }
+        var s = __str(p)
+        rtRelease(p)
+        return replace(s, "\\", "/")
+    }
+}
+
+priv unsafe fun cText(s: string): int {
+    var b = bytes(s)
+    var p = Memory.alloc(len(b) + 1)
+    for i in 0..len(b) {
+        Memory.store8(p + i, b[i] as int)
+    }
+    return p
+}
+
+/** Sets an environment variable for this program and the programs it starts. Native executables only. */
+pub fun setEnv(name: string, value: string) {
+    unsafe {
+        var n = cText(name)
+        var v = cText(value)
+        cSetenv(n, v, 1)
+        Memory.free(n)
+        Memory.free(v)
+    }
+}

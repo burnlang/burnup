@@ -5,21 +5,17 @@ on:
     branches: [master]
   pull_request:
 
-env:
-  BURN_VERSION: v26.1.0-experimental-4
-
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Install Burn
-        run: |
-          curl -fsSL "https://github.com/burnlang/burn/releases/download/$BURN_VERSION/burn-linux-x86_64.tar.gz" | tar -xz -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/burn/bin" >> "$GITHUB_PATH"
+      - uses: burnlang/action-runner@v1
+        with:
+          version: master
       - name: Lint
         run: shellcheck install.sh tests/e2e.sh
-      - run: burn fmt --check src/*.bn tests/*.bn
+      - run: burn fmt --check src tests
       - run: burn check
       - run: burn run tests/main.bn
       - run: burn build
@@ -32,7 +28,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
       - name: Install from source with install.sh
         env:
           BURNUP_REPO: ${{ github.workspace }}
@@ -54,3 +49,100 @@ jobs:
           ./build/hello
           burnup self uninstall
           test ! -e "$BURN_HOME"
+
+  windows-build:
+    name: Build burnup and Burn for Windows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: burnlang/burn
+          path: burn-src
+      - name: mingw-w64, the C compiler for Windows
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q mingw-w64
+      - name: Build Burn, then Burn for Windows with it
+        run: |
+          sh burn-src/scripts/package.sh --prefix "$RUNNER_TEMP/burn" -q
+          BURN="$RUNNER_TEMP/burn/bin/burn" sh burn-src/scripts/package-windows.sh --prefix "$RUNNER_TEMP/windows/burn" -q
+          (cd "$RUNNER_TEMP/windows" && zip -qr "$GITHUB_WORKSPACE/burn-windows-x86_64.zip" burn)
+      - name: Build burnup for Windows
+        run: |
+          TARGET=x86_64-w64-mingw32 BURN="$RUNNER_TEMP/burn/bin/burn" BURN_CC=x86_64-w64-mingw32-gcc AR=x86_64-w64-mingw32-ar \
+            sh burn-src/scripts/native-runtime.sh "$RUNNER_TEMP/runtime-windows"
+          BURN_PLATFORM=windows-x86_64 BURN_RUNTIME_DIR="$RUNNER_TEMP/runtime-windows" BURN_CC=x86_64-w64-mingw32-gcc \
+            "$RUNNER_TEMP/burn/bin/burn" build -o burnup-windows-x86_64
+          test -f burnup-windows-x86_64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            burn-windows-x86_64.zip
+            burnup-windows-x86_64.exe
+
+  windows:
+    name: install.ps1 on Windows
+    needs: windows-build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: dist
+      - name: A Burn repository and a release with the Windows build, on this computer
+        run: |
+          $w = $env:RUNNER_TEMP
+          git init -q "$w\burn-repo"
+          Set-Content "$w\burn-repo\VERSION" 'v1.0.0'
+          git -C "$w\burn-repo" add -A
+          git -C "$w\burn-repo" -c user.name=ci -c user.email=ci@example.com commit -q -m v1.0.0
+          git -C "$w\burn-repo" tag v1.0.0
+          New-Item -ItemType Directory -Force "$w\releases\v1.0.0" | Out-Null
+          Copy-Item dist\burn-windows-x86_64.zip "$w\releases\v1.0.0\"
+          "BURN_REPO=$w\burn-repo" >> $env:GITHUB_ENV
+          "BURN_RELEASES=file:///$($w -replace '\\', '/')/releases" >> $env:GITHUB_ENV
+          "BURN_HOME=$w\home\.burn" >> $env:GITHUB_ENV
+      - name: Install with install.ps1
+        run: |
+          $env:BURNUP_EXE = "$PWD\dist\burnup-windows-x86_64.exe"
+          ./install.ps1
+          if ($LASTEXITCODE) { exit 1 }
+          burn version
+          "$env:BURN_HOME\bin" >> $env:GITHUB_PATH
+      - name: The tools run the installed version
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Check($cond, $what) { if (-not $cond) { Write-Error "failed: $what" } }
+          burnup version
+          $list = burnup list | Out-String
+          Check ($list -match 'v1.0.0') "burnup list: $list"
+          $show = burnup show | Out-String
+          Check ($show -match 'v1.0.0') "burnup show: $show"
+          Check ((burnup which burn) -match 'toolchains/v1.0.0/bin/burn.exe') 'burnup which'
+          Set-Content hello.bn 'fun main() { print("hello from Windows") }'
+          Check ((burn hello.bn) -eq 'hello from Windows') 'burn hello.bn'
+          Check ((burni hello.bn) -eq 'hello from Windows') 'burni hello.bn'
+          burn build hello.bn -o hello
+          Check ((./hello.exe) -eq 'hello from Windows') 'a native program'
+          Check ((burnup run v1.0.0 burn version) -match '^Burn ') 'burnup run'
+          New-Item -ItemType Directory pinned | Out-Null
+          Push-Location pinned
+          burnup pin v1.0.0
+          Check ((burnup show | Out-String) -match '\.burn-version') 'burnup pin'
+          Pop-Location
+          if (Test-Path "$env:BURN_HOME\bin\ash.exe") { ash version } else { Write-Warning 'ash was not installed' }
+          $user = [Environment]::GetEnvironmentVariable('Path', 'User')
+          Check ($user -like "*$env:BURN_HOME\bin*") "the user PATH: $user"
+      - name: burnup self uninstall removes everything
+        run: |
+          burnup self uninstall
+          if (Test-Path $env:BURN_HOME) { Get-ChildItem -Recurse $env:BURN_HOME | Select-Object -First 20; throw 'BURN_HOME is still there' }
+          $user = [Environment]::GetEnvironmentVariable('Path', 'User')
+          if ($user -like "*$env:BURN_HOME\bin*") { throw "the user PATH still has burn: $user" }

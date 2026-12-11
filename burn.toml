@@ -1,6 +1,6 @@
 [package]
 name = "github.com/burnlang/burnup"
-version = "0.2.0"
+version = "0.3.0"
 kind = "app"
 target = "native"
 main = "src/main.bn"
