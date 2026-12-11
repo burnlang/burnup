@@ -401,7 +401,7 @@ priv fun cmdSetup(args: [string]) {
     setDefault(t!!.name)
     writeShims()
     for (old in ["share/burn/tools", "share/burn/examples", "share/burn/install.sh"]) {
-        Files.remove(burnHome() + "/" + old)
+        removeAll(burnHome() + "/" + old)
     }
     if (!contains(args, "--no-ash")) {
         installAsh(t!!)
@@ -448,7 +448,7 @@ priv fun moveSelfAway() {
         if (!Files.isFile(selfPath())) {
             return
         }
-        Files.remove(temp)
+        removeAll(temp)
     }
     Files.rename(selfPath(), parentDir(burnHome()) + "/." + name)
 }
@@ -467,13 +467,13 @@ priv fun cmdSelf(args: [string]) {
             moveSelfAway()
         }
         if (Files.isFile(home + "/.burnup")) {
-            Files.remove(home)
+            removeAll(home)
         } else {
             for (tool in TOOLS) {
-                Files.remove(binDir() + "/" + exe(tool))
+                removeAll(binDir() + "/" + exe(tool))
             }
             for (x in ["bin/" + exe("ash"), "bin/" + exe("burnup"), "toolchains", "packages", "tools", "index", "index.fetched", "cache", "tmp", "env", "burnup.toml", "share/burn"]) {
-                Files.remove(home + "/" + x)
+                removeAll(home + "/" + x)
             }
         }
         eprint(green("Burn has been uninstalled."))
@@ -508,7 +508,7 @@ fun main() {
     if (isWindows()) {
         for (old in Files.list(binDir())) {
             if (endsWith(old, ".old")) {
-                Files.remove(binDir() + "/" + old)
+                removeAll(binDir() + "/" + old)
             }
         }
     }

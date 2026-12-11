@@ -46,7 +46,7 @@ pub fun writeShims() {
     for (tool in TOOLS) {
         var path = binDir() + "/" + tool
         var text = "#!/bin/sh\nexec " + shellQuote(selfPath()) + " proxy " + tool + " \"$@\"\n"
-        Files.remove(path)
+        removeAll(path)
         if (!writeFile(path, text)) {
             die("cannot write ${path}", "")
         }
@@ -195,7 +195,7 @@ pub fun removePathLines() {
         }
         writeFile(f, join(kept, "\n"))
     }
-    Files.remove(homeDir() + "/.config/fish/conf.d/burn.fish")
+    removeAll(homeDir() + "/.config/fish/conf.d/burn.fish")
 }
 
 priv fun ashRepo(): string {
@@ -213,18 +213,18 @@ pub fun installAsh(t: Toolchain) {
     }
     var dir = burnHome() + "/tools/github.com/burnlang/ash"
     step("Installing", "ash, the package manager")
-    Files.remove(dir)
+    removeAll(dir)
     Files.makeDir(parentDir(dir))
     var c = git(["clone", "-q", "--depth", "1", "--branch", ref, ashRepo(), dir])
     if (c.code != 0) {
         warn("could not download ash from ${ashRepo()}; try again later with `burnup ash`")
         return
     }
-    Files.remove(dir + "/.git")
+    removeAll(dir + "/.git")
     var out = binDir() + "/" + exe("ash")
     var fresh = binDir() + "/" + exe("ash-new")
     Process.setCwd(dir)
-    Files.remove(fresh)
+    removeAll(fresh)
     var built = Process.output(burnIn(t.dir), ["build", "--target", "native", "-o", binDir() + "/ash-new"])
     if (built.code == 0 && Files.isFile(fresh)) {
         clearPath(out)
@@ -259,13 +259,13 @@ pub fun selfUpdate(t: Toolchain) {
         step("Updated", "burnup from the latest release")
         return
     }
-    Files.remove(fresh)
+    removeAll(fresh)
     var repo = env("BURNUP_REPO")
     if (repo == "") {
         repo = "https://github.com/burnlang/burnup"
     }
     var dir = burnHome() + "/tmp/burnup-src"
-    Files.remove(dir)
+    removeAll(dir)
     step("Building", "burnup from ${repo}")
     if (git(["clone", "-q", "--depth", "1", repo, dir]).code != 0) {
         die("cannot download burnup from ${repo}", "")
@@ -274,7 +274,7 @@ pub fun selfUpdate(t: Toolchain) {
     var built = Process.output(burnIn(t.dir), ["build", "--target", "native", "-o", binDir() + "/burnup-new"])
     if (built.code != 0 || !Files.isFile(fresh)) {
         eprint(built.out + built.err)
-        Files.remove(dir)
+        removeAll(dir)
         die("burnup does not build with Burn ${t.name}", "")
     }
     clearPath(target)
@@ -282,7 +282,7 @@ pub fun selfUpdate(t: Toolchain) {
     if (isWindows()) {
         writeShims()
     }
-    Files.remove(dir)
+    removeAll(dir)
     step("Updated", "burnup")
 }
 

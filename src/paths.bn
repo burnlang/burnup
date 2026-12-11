@@ -53,6 +53,25 @@ pub fun homeDir(): string {
     return slashes(h)
 }
 
+/**
+ * Removes a file or a folder with everything in it. On Windows, read-only files (git makes its objects read-only)
+ * stop `Files.remove` there, so PowerShell removes what is left.
+ */
+pub fun removeAll(path: string): bool {
+    if (Files.remove(path)) {
+        return true
+    }
+    if (!Files.isDir(path) && !Files.isFile(path)) {
+        return true
+    }
+    if (!isWindows()) {
+        return false
+    }
+    var quoted = replace(replace(path, "/", "\\"), "'", "''")
+    Process.output("powershell", ["-NoProfile", "-NonInteractive", "-Command", "Remove-Item -Recurse -Force -LiteralPath '${quoted}'"])
+    return !Files.isDir(path) && !Files.isFile(path)
+}
+
 pub fun burnHome(): string {
     var h = env("BURN_HOME")
     if (h != "") {

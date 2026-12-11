@@ -305,11 +305,11 @@ priv fun fromRelease(t: Target, partial: string): bool {
     }
     var url = releasesBase() + "/" + t.ref + "/" + archive
     var tmp = burnHome() + "/tmp/" + t.name
-    Files.remove(tmp)
+    removeAll(tmp)
     Files.makeDir(tmp + "/x")
     var got = Process.output("curl", ["-fsSL", "-o", tmp + "/" + archive, url])
     if (got.code != 0) {
-        Files.remove(tmp)
+        removeAll(tmp)
         return false
     }
     step("Unpacking", archive)
@@ -318,7 +318,7 @@ priv fun fromRelease(t: Target, partial: string): bool {
         flags = "-xf"
     }
     if (Process.output("tar", [flags, tmp + "/" + archive, "-C", tmp + "/x"]).code != 0) {
-        Files.remove(tmp)
+        removeAll(tmp)
         return false
     }
     var root = tmp + "/x"
@@ -326,11 +326,11 @@ priv fun fromRelease(t: Target, partial: string): bool {
         root = root + "/burn"
     }
     if (!Files.isFile(burnIn(root))) {
-        Files.remove(tmp)
+        removeAll(tmp)
         return false
     }
     var moved = Files.rename(root, partial)
-    Files.remove(tmp)
+    removeAll(tmp)
     return moved
 }
 
@@ -346,10 +346,10 @@ priv fun fromSource(t: Target, partial: string) {
     var src = burnHome() + "/cache/burn"
     if (!Files.isDir(src + "/.git")) {
         step("Cloning", burnRepo())
-        Files.remove(src)
+        removeAll(src)
         Files.makeDir(parentDir(src))
         if (git(["clone", "-q", "--filter=blob:none", burnRepo(), src]).code != 0) {
-            Files.remove(src)
+            removeAll(src)
             releaseLock(t.name)
             die("cannot clone ${burnRepo()}", "")
         }
@@ -374,7 +374,7 @@ priv fun fromSource(t: Target, partial: string) {
     }
     step("Building", "Burn ${t.name} from source (the first build takes a minute)")
     if (run("sh", args) != 0) {
-        Files.remove(partial)
+        removeAll(partial)
         releaseLock(t.name)
         die("building Burn ${t.name} failed", "")
     }
@@ -421,7 +421,7 @@ priv fun takeLock(name: string) {
 }
 
 priv fun releaseLock(name: string) {
-    Files.remove(lockPath(name))
+    removeAll(lockPath(name))
 }
 
 pub fun install(t: Target, force: bool): Toolchain {
@@ -436,7 +436,7 @@ pub fun install(t: Target, force: bool): Toolchain {
     takeLock(t.name)
     var dir = toolchainDir(t.name)
     var partial = dir + ".partial"
-    Files.remove(partial)
+    removeAll(partial)
     Files.makeDir(toolchainsDir())
     var source = "release"
     step("Installing", "Burn ${t.name}")
@@ -446,11 +446,11 @@ pub fun install(t: Target, force: bool): Toolchain {
     }
     var version = trim(Process.output(burnIn(partial), ["version"]).out)
     if (!startsWith(version, "Burn ")) {
-        Files.remove(partial)
+        removeAll(partial)
         releaseLock(t.name)
         die("the installed burn binary of ${t.name} does not run", "")
     }
-    Files.remove(dir)
+    removeAll(dir)
     if (!Files.rename(partial, dir)) {
         releaseLock(t.name)
         die("cannot move the toolchain into ${dir}", "")
@@ -552,7 +552,7 @@ pub fun uninstall(name: string) {
     if (t == null) {
         die("Burn ${name} is not installed", "see what is installed with `burnup list`")
     }
-    Files.remove(t!!.dir)
+    removeAll(t!!.dir)
     step("Removed", "Burn ${t!!.name}")
     if (defaultName() == t!!.name) {
         var rest = installed()
