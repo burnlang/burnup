@@ -416,16 +416,16 @@ priv fun cmdSetup(args: [string]) {
     print(green("Burn ${t!!.version} is installed") + " as the default version (${t!!.name}).")
     print("")
     print("  burn, burni, burnc, burnfmt, burn-lsp, bvm   the Burn tools, from the active version")
-    if (Files.isFile(binDir() + "/ash")) {
+    if (Files.isFile(binDir() + "/" + exe("ash"))) {
         print("  ash                                          the package manager")
     }
     print("  burnup                                       install and switch versions: burnup help")
     print("")
     if (isWindows()) {
         if (len(changed) > 0) {
-            print("Added ${binDir()} to your user PATH. Open a new terminal to use burn.")
+            print("Added ${replace(binDir(), "/", "\\")} to your user PATH. Open a new terminal to use burn.")
         } else if (!onPath()) {
-            print("Add ${binDir()} to your PATH to use burn.")
+            print("Add ${replace(binDir(), "/", "\\")} to your PATH to use burn.")
         }
     } else if (len(changed) > 0) {
         print("Added ${binDir()} to PATH in " + join(changed, ", ") + ".")

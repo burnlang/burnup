@@ -28,6 +28,11 @@ pub fun isAbsolute(path: string): bool {
     return startsWith(path, "/") || (len(path) >= 3 && charAt(path, 1) == ":" && charAt(path, 2) == "/")
 }
 
+/** Whether `dir` has no parent: `/`, a drive like `C:` or `C:/`, or an empty or relative end. */
+pub fun isRoot(dir: string): bool {
+    return dir == "/" || dir == "." || dir == "" || (len(dir) <= 3 && contains(dir, ":"))
+}
+
 pub fun absPath(path: string): string {
     var p = slashes(path)
     if (isAbsolute(p)) {
@@ -127,7 +132,7 @@ pub fun findUp(start: string, names: [string]): string {
                 return dir + "/" + n
             }
         }
-        if (dir == "/" || dir == "." || dir == "" || (len(dir) <= 3 && contains(dir, ":"))) {
+        if (isRoot(dir)) {
             return ""
         }
         dir = parentDir(dir)

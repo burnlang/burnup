@@ -516,13 +516,13 @@ pub fun activeSpec(): Active {
     if (e != "") {
         return Active { spec: e, reason: "the BURN_TOOLCHAIN environment variable" }
     }
-    var dir = Process.cwd()
+    var dir = absPath(Process.cwd())
     while (true) {
         var p = pinnedIn(dir)
         if (p != null) {
             return p!!
         }
-        if (dir == "/" || dir == "") {
+        if (isRoot(dir)) {
             break
         }
         dir = parentDir(dir)
