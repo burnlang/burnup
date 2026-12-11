@@ -242,6 +242,26 @@ pub fun installAsh(t: Toolchain) {
     step("Installed", "ash")
 }
 
+/**
+ * Toolchain `t` updated to the newest commit of its branch, for building a burnup that needs a newer Burn than the
+ * one installed; null when `t` is not a branch, is linked, or is already up to date.
+ */
+fun newerToolchain(t: Toolchain): Toolchain? {
+    if (t.source == "link") {
+        return null
+    }
+    var r = remote()
+    if (r.error != "") {
+        return null
+    }
+    var head = r.heads[t.name]
+    if (head == null || head!! == t.rev) {
+        return null
+    }
+    step("Updating", "Burn ${t.name}, which is older than this burnup needs")
+    return install(Target { name: t.name, kind: "branch", ref: t.name, rev: head!! }, true)
+}
+
 pub fun selfUpdate(t: Toolchain) {
     var base = env("BURNUP_RELEASES")
     if (base == "") {
@@ -273,9 +293,16 @@ pub fun selfUpdate(t: Toolchain) {
     Process.setCwd(dir)
     var built = Process.output(burnIn(t.dir), ["build", "--target", "native", "-o", binDir() + "/burnup-new"])
     if (built.code != 0 || !Files.isFile(fresh)) {
+        var newer = newerToolchain(t)
+        if (newer != null) {
+            Process.setCwd(dir)
+            built = Process.output(burnIn(newer.dir), ["build", "--target", "native", "-o", binDir() + "/burnup-new"])
+        }
+    }
+    if (built.code != 0 || !Files.isFile(fresh)) {
         eprint(built.out + built.err)
         removeAll(dir)
-        die("burnup does not build with Burn ${t.name}", "")
+        die("burnup does not build with Burn ${t.name}", "update Burn with `burnup update`, then run `burnup self update` again")
     }
     clearPath(target)
     Files.rename(fresh, target)
