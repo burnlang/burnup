@@ -435,6 +435,18 @@ priv fun cmdSetup(args: [string]) {
     }
 }
 
+/**
+ * Windows cannot delete a program while it runs, but it can move it within its drive: burnup.exe goes to the temp
+ * folder, or next to the Burn folder when the temp folder is on another drive, so the Burn folder can be removed.
+ */
+priv fun moveSelfAway() {
+    var name = "burnup-uninstalled-${nowMs()}.exe"
+    if (env("TEMP") != "" && Files.rename(selfPath(), slashes(env("TEMP")) + "/" + name)) {
+        return
+    }
+    Files.rename(selfPath(), parentDir(burnHome()) + "/." + name)
+}
+
 priv fun cmdSelf(args: [string]) {
     var what = ""
     if (len(args) > 0) {
@@ -445,8 +457,8 @@ priv fun cmdSelf(args: [string]) {
     } else if (what == "uninstall") {
         var home = burnHome()
         removePathLines()
-        if (isWindows() && env("TEMP") != "") {
-            Files.rename(selfPath(), slashes(env("TEMP")) + "/burnup-uninstalled-${nowMs()}.exe")
+        if (isWindows()) {
+            moveSelfAway()
         }
         if (Files.isFile(home + "/.burnup")) {
             Files.remove(home)
