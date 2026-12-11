@@ -27,9 +27,8 @@ burnup uninstall master
 ```
 
 A version is a release (`26.1`, `v26.1.0`, `^26.1`), `latest`, a branch such as `master`, or a commit. Releases
-are downloaded prebuilt; branches and commits are built from source, which needs Rust for bvm. Burn is written in
-Burn, so a source build first installs the release named in the checkout's `compiler/STAGE0` and lets it compile
-the compiler once.
+are downloaded prebuilt; branches and commits are built from source, which needs a C compiler. Burn is written in
+Burn; a source build starts from the seed in the checkout, the compiler as assembly, which the C compiler assembles.
 
 ## Projects
 
@@ -88,12 +87,11 @@ Installer options, passed with `sh -s --`:
 | `--prefix <dir>` | install into `<dir>` instead of `~/.burn` |
 | `--toolchain <version>` | the Burn version to install first |
 | `--from-source` | build Burn and burnup from source |
-| `--install-rust` | install Rust with rustup when a source build needs it |
 | `--no-ash` | do not install ash |
 | `--no-modify-path` | do not touch your shell profile |
 
 The installer downloads a prebuilt burnup when there is one for your platform. Otherwise it builds Burn once from
-source, starting from the release named in `compiler/STAGE0`, and compiles burnup with it.
+source, starting from the seed in the Burn repository, and compiles burnup with it.
 
 ## Development
 

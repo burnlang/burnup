@@ -6,7 +6,9 @@ import "semver.bn"
 import "setup.bn"
 import "toolchain.bn"
 import "ui.bn"
+import "win.bn"
 import "std/math"
+import "std/time"
 
 const VERSION = "0.2.0"
 
@@ -79,13 +81,13 @@ priv fun proxy(tool: string, rest: [string]) {
     } else {
         t = activeToolchain(true)
     }
-    var exe = t!!.dir + "/bin/" + tool
-    if (!Files.isFile(exe)) {
+    var program = t!!.dir + "/bin/" + exe(tool)
+    if (!Files.isFile(program)) {
         die("Burn ${t!!.name} has no ${tool}", "")
     }
-    var code = Process.run(exe, rest)
+    var code = Process.run(program, rest)
     if (code == -1) {
-        die("cannot start ${exe}", "reinstall it with `burnup install --force ${t!!.name}`")
+        die("cannot start ${program}", "reinstall it with `burnup install --force ${t!!.name}`")
     }
     exit(code)
 }
@@ -308,11 +310,11 @@ priv fun cmdWhich(args: [string]) {
     var t = activeToolchain(false)
     for (tool in tools) {
         if (tool == "ash") {
-            print(binDir() + "/ash")
+            print(binDir() + "/" + exe("ash"))
         } else if (!contains(TOOLS, tool)) {
             die("`${tool}` is not part of Burn", "the tools are " + join(TOOLS, ", "))
         } else {
-            print(t.dir + "/bin/" + tool)
+            print(t.dir + "/bin/" + exe(tool))
         }
     }
 }
@@ -324,11 +326,16 @@ priv fun cmdRun(args: [string]) {
     var found = findInstalled(args[0])
     var t = found ?? install(resolve(args[0]), false)
     var cmd = args[1]
-    var exe = cmd
+    var program = cmd
     if (contains(TOOLS, cmd)) {
-        exe = t.dir + "/bin/" + cmd
+        program = t.dir + "/bin/" + exe(cmd)
     }
-    var code = Process.run("env", ["BURN_TOOLCHAIN=" + t.name, "PATH=" + t.dir + "/bin:" + env("PATH"), exe] + slice(args, 2))
+    setEnv("BURN_TOOLCHAIN", t.name)
+    setEnv("PATH", t.dir + "/bin" + pathSep() + env("PATH"))
+    var code = Process.run(program, slice(args, 2))
+    if (code == -1) {
+        die("cannot start ${cmd}", "")
+    }
     exit(code)
 }
 
@@ -338,11 +345,14 @@ priv fun cmdLink(args: [string]) {
         die("usage: burnup link <name> <dir>", "the directory needs bin/burn, like the output of scripts/package.sh")
     }
     var dir = absPath(p[1])
-    if (!Files.isFile(dir + "/bin/burn")) {
-        die("${dir} has no bin/burn", "build one with `sh scripts/package.sh --prefix <dir>` in a Burn checkout")
+    if (!Files.isFile(burnIn(dir))) {
+        die("${dir} has no bin/${exe("burn")}", "build one with `sh scripts/package.sh --prefix <dir>` in a Burn checkout")
     }
-    var head = Process.output("head", ["-c", "300", dir + "/bin/burn"]).out
-    if (contains(head, " proxy ")) {
+    var shim = dir == burnHome()
+    if (!isWindows()) {
+        shim = shim || contains(Process.output("head", ["-c", "300", burnIn(dir)]).out, " proxy ")
+    }
+    if (shim) {
         die("${dir}/bin/burn is a burnup shim, so linking it would make burnup run itself forever", "link a real Burn build, for example the output of scripts/package.sh")
     }
     var target = toolchainDir(p[0])
@@ -350,10 +360,16 @@ priv fun cmdLink(args: [string]) {
         die("there is already a version called ${p[0]}", "remove it first with `burnup uninstall ${p[0]}`")
     }
     Files.makeDir(toolchainsDir())
-    if (Process.run("ln", ["-s", dir, target]) != 0) {
+    var linked = 0
+    if (isWindows()) {
+        linked = Process.output("cmd", ["/c", "mklink", "/J", replace(target, "/", "\\"), replace(dir, "/", "\\")]).code
+    } else {
+        linked = Process.run("ln", ["-s", dir, target])
+    }
+    if (linked != 0) {
         die("cannot link ${dir}", "")
     }
-    var version = trim(Process.output(dir + "/bin/burn", ["version"]).out)
+    var version = trim(Process.output(burnIn(dir), ["version"]).out)
     writeKeys(dir + "/burnup.toml", {"name": p[0], "ref": dir, "rev": "", "source": "link", "version": replace(version, "Burn ", "")})
     step("Linked", "${p[0]} to ${dir}")
 }
@@ -400,7 +416,13 @@ priv fun cmdSetup(args: [string]) {
     }
     print("  burnup                                       install and switch versions: burnup help")
     print("")
-    if (len(changed) > 0) {
+    if (isWindows()) {
+        if (len(changed) > 0) {
+            print("Added ${binDir()} to your user PATH. Open a new terminal to use burn.")
+        } else if (!onPath()) {
+            print("Add ${binDir()} to your PATH to use burn.")
+        }
+    } else if (len(changed) > 0) {
         print("Added ${binDir()} to PATH in " + join(changed, ", ") + ".")
         print("Restart your shell or run:  . \"" + burnHome() + "/env\"")
     } else if (!onPath()) {
@@ -418,13 +440,16 @@ priv fun cmdSelf(args: [string]) {
     } else if (what == "uninstall") {
         var home = burnHome()
         removePathLines()
+        if (isWindows() && env("TEMP") != "") {
+            Files.rename(selfPath(), slashes(env("TEMP")) + "/burnup-uninstalled-${nowMs()}.exe")
+        }
         if (Files.isFile(home + "/.burnup")) {
             Files.remove(home)
         } else {
             for (tool in TOOLS) {
-                Files.remove(binDir() + "/" + tool)
+                Files.remove(binDir() + "/" + exe(tool))
             }
-            for (x in ["bin/ash", "bin/burnup", "toolchains", "packages", "tools", "index", "index.fetched", "cache", "tmp", "env", "burnup.toml", "share/burn"]) {
+            for (x in ["bin/" + exe("ash"), "bin/" + exe("burnup"), "toolchains", "packages", "tools", "index", "index.fetched", "cache", "tmp", "env", "burnup.toml", "share/burn"]) {
                 Files.remove(home + "/" + x)
             }
         }
@@ -434,8 +459,33 @@ priv fun cmdSelf(args: [string]) {
     }
 }
 
+/** The tool this program runs as: on Windows the tools are copies of burnup.exe named burn.exe, burni.exe, ... */
+priv fun actingAs(): string {
+    var parts = split(programPath(), "/")
+    var name = lower(parts[len(parts) - 1])
+    if (endsWith(name, ".exe")) {
+        name = substring(name, 0, len(name) - 4)
+    }
+    if (contains(TOOLS, name)) {
+        return name
+    }
+    return ""
+}
+
 fun main() {
     var argv = args()
+    var tool = actingAs()
+    if (tool != "") {
+        proxy(tool, argv)
+        return
+    }
+    if (isWindows()) {
+        for (old in Files.list(binDir())) {
+            if (endsWith(old, ".old")) {
+                Files.remove(binDir() + "/" + old)
+            }
+        }
+    }
     if (len(argv) == 0) {
         help()
         return

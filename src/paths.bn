@@ -1,5 +1,6 @@
 import "fs"
 import "process"
+import "win.bn"
 
 pub fun parentDir(path: string): string {
     var p = path
@@ -17,11 +18,34 @@ pub fun parentDir(path: string): string {
     return up
 }
 
+/** `path` with `/` between folders, which Windows accepts too. */
+pub fun slashes(path: string): string {
+    return replace(path, "\\", "/")
+}
+
+/** Whether `path` starts at a root: `/` on Unix, or a drive like `C:/` on Windows. */
+pub fun isAbsolute(path: string): bool {
+    return startsWith(path, "/") || (len(path) >= 3 && charAt(path, 1) == ":" && charAt(path, 2) == "/")
+}
+
 pub fun absPath(path: string): string {
-    if (startsWith(path, "/")) {
-        return path
+    var p = slashes(path)
+    if (isAbsolute(p)) {
+        return p
     }
-    return Process.cwd() + "/" + path
+    return slashes(Process.cwd()) + "/" + p
+}
+
+/** The user's home folder: `HOME`, or `USERPROFILE` on Windows. */
+pub fun homeDir(): string {
+    var h = env("HOME")
+    if (h == "" || isWindows()) {
+        var u = env("USERPROFILE")
+        if (u != "") {
+            h = u
+        }
+    }
+    return slashes(h)
 }
 
 pub fun burnHome(): string {
@@ -29,7 +53,7 @@ pub fun burnHome(): string {
     if (h != "") {
         return absPath(h)
     }
-    return env("HOME") + "/.burn"
+    return homeDir() + "/.burn"
 }
 
 pub fun binDir(): string {
@@ -103,7 +127,7 @@ pub fun findUp(start: string, names: [string]): string {
                 return dir + "/" + n
             }
         }
-        if (dir == "/" || dir == "." || dir == "") {
+        if (dir == "/" || dir == "." || dir == "" || (len(dir) <= 3 && contains(dir, ":"))) {
             return ""
         }
         dir = parentDir(dir)

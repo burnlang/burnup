@@ -3,6 +3,7 @@ import "process"
 import "paths.bn"
 import "semver.bn"
 import "ui.bn"
+import "win.bn"
 import "std/strings"
 import "std/math"
 import "std/time"
@@ -56,6 +57,9 @@ pub fun releasesBase(): string {
 }
 
 pub fun platform(): string {
+    if (isWindows()) {
+        return "windows-x86_64"
+    }
     var os = lower(trim(Process.output("uname", ["-s"]).out))
     var arch = trim(Process.output("uname", ["-m"]).out)
     if (os == "darwin") {
@@ -70,12 +74,14 @@ pub fun platform(): string {
     return os + "-" + arch
 }
 
-priv fun git(args: [string]): ProcessOutput {
-    var full = ["GIT_TERMINAL_PROMPT=0", "git"]
-    for (a in args) {
-        full.push(a)
-    }
-    return Process.output("env", full)
+pub fun git(args: [string]): ProcessOutput {
+    setEnv("GIT_TERMINAL_PROMPT", "0")
+    return Process.output("git", args)
+}
+
+/** The `burn` program of the toolchain in `dir`. */
+pub fun burnIn(dir: string): string {
+    return dir + "/bin/" + exe("burn")
 }
 
 pub fun remote(): BurnRemote {
@@ -231,7 +237,7 @@ pub fun toolchainDir(name: string): string {
 
 pub fun readToolchain(name: string): Toolchain? {
     var dir = toolchainDir(name)
-    if (!Files.isFile(dir + "/bin/burn")) {
+    if (!Files.isFile(burnIn(dir))) {
         return null
     }
     var meta = readKeys(dir + "/burnup.toml")
@@ -287,6 +293,9 @@ priv fun run(program: string, args: [string]): int {
 
 priv fun fromRelease(t: Target, partial: string): bool {
     var archive = "burn-${platform()}.tar.gz"
+    if (isWindows()) {
+        archive = "burn-${platform()}.zip"
+    }
     var url = releasesBase() + "/" + t.ref + "/" + archive
     var tmp = burnHome() + "/tmp/" + t.name
     Files.remove(tmp)
@@ -297,7 +306,11 @@ priv fun fromRelease(t: Target, partial: string): bool {
         return false
     }
     step("Unpacking", archive)
-    if (Process.output("tar", ["-xzf", tmp + "/" + archive, "-C", tmp + "/x"]).code != 0) {
+    var flags = "-xzf"
+    if (isWindows()) {
+        flags = "-xf"
+    }
+    if (Process.output("tar", [flags, tmp + "/" + archive, "-C", tmp + "/x"]).code != 0) {
         Files.remove(tmp)
         return false
     }
@@ -305,7 +318,7 @@ priv fun fromRelease(t: Target, partial: string): bool {
     if (Files.isDir(root + "/burn")) {
         root = root + "/burn"
     }
-    if (!Files.isFile(root + "/bin/burn")) {
+    if (!Files.isFile(burnIn(root))) {
         Files.remove(tmp)
         return false
     }
@@ -315,9 +328,13 @@ priv fun fromRelease(t: Target, partial: string): bool {
 }
 
 priv fun fromSource(t: Target, partial: string) {
-    if (Process.output("cargo", ["--version"]).code != 0) {
+    if (isWindows()) {
         releaseLock(t.name)
-        die("building Burn ${t.name} from source needs Rust, but `cargo` was not found", "install Rust from https://rustup.rs, or pick a version with a prebuilt release (`burnup list --remote`)")
+        die("Burn ${t.name} has no build for Windows, and burnup cannot build Burn from source on Windows", "install a release that has one (`burnup list --remote`), or build Burn on Linux with scripts/package-windows.sh and add it with `burnup link`")
+    }
+    if (Process.output("cc", ["--version"]).code != 0) {
+        releaseLock(t.name)
+        die("building Burn ${t.name} from source needs a C compiler, but `cc` was not found", "install one (Xcode command line tools on macOS, gcc or clang on Linux), or pick a version with a prebuilt release (`burnup list --remote`)")
     }
     var src = burnHome() + "/cache/burn"
     if (!Files.isDir(src + "/.git")) {
@@ -373,7 +390,7 @@ priv fun stageZero(src: string, t: Target): string {
         step("Installing", "Burn ${tag}, which builds Burn ${t.name} for the first time")
         install(Target { name: tag, kind: "tag", ref: tag, rev: remote().tags[tag] ?? "" }, false)
     }
-    return toolchainDir(tag) + "/bin/burn"
+    return burnIn(toolchainDir(tag))
 }
 
 priv fun lockPath(name: string): string {
@@ -420,7 +437,7 @@ pub fun install(t: Target, force: bool): Toolchain {
         source = "source"
         fromSource(t, partial)
     }
-    var version = trim(Process.output(partial + "/bin/burn", ["version"]).out)
+    var version = trim(Process.output(burnIn(partial), ["version"]).out)
     if (!startsWith(version, "Burn ")) {
         Files.remove(partial)
         releaseLock(t.name)

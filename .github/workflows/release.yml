@@ -7,9 +7,6 @@ on:
 permissions:
   contents: write
 
-env:
-  BURN_VERSION: v26.1.0-experimental-4
-
 jobs:
   build:
     strategy:
@@ -17,19 +14,43 @@ jobs:
         include:
           - os: ubuntu-latest
             asset: burnup-linux-x86_64
-            burn: burn-linux-x86_64.tar.gz
           - os: macos-15-intel
             asset: burnup-macos-x86_64
-            burn: burn-macos-x86_64.tar.gz
+          - os: macos-latest
+            asset: burnup-macos-aarch64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - name: Install Burn
-        run: curl -fsSL "https://github.com/burnlang/burn/releases/download/$BURN_VERSION/${{ matrix.burn }}" | tar -xz -C "$RUNNER_TEMP"
+      - uses: burnlang/action-runner@v1
+        with:
+          version: master
       - name: Build burnup
         run: |
-          "$RUNNER_TEMP/burn/bin/burn" build --target native -o "${{ matrix.asset }}"
+          burn build --target native -o "${{ matrix.asset }}"
           "./${{ matrix.asset }}" version
       - uses: softprops/action-gh-release@v2
         with:
           files: ${{ matrix.asset }}
+
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: burnlang/burn
+          path: burn-src
+      - name: mingw-w64, the C compiler for Windows
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q mingw-w64
+      - name: Build burnup for Windows
+        run: |
+          sh burn-src/scripts/package.sh --prefix "$RUNNER_TEMP/burn" -q
+          TARGET=x86_64-w64-mingw32 BURN="$RUNNER_TEMP/burn/bin/burn" BURN_CC=x86_64-w64-mingw32-gcc AR=x86_64-w64-mingw32-ar \
+            sh burn-src/scripts/native-runtime.sh "$RUNNER_TEMP/runtime-windows"
+          BURN_PLATFORM=windows-x86_64 BURN_RUNTIME_DIR="$RUNNER_TEMP/runtime-windows" BURN_CC=x86_64-w64-mingw32-gcc \
+            "$RUNNER_TEMP/burn/bin/burn" build -o burnup-windows-x86_64
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: burnup-windows-x86_64.exe

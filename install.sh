@@ -9,7 +9,6 @@ BURNUP_REF="${BURNUP_REF:-master}"
 BURNUP_RELEASES="${BURNUP_RELEASES:-https://github.com/burnlang/burnup/releases/latest/download}"
 PREFIX="${BURN_HOME:-$HOME/.burn}"
 FROM_SOURCE=0
-INSTALL_RUST=0
 TOOLCHAIN=""
 NO_ASH=0
 NO_PATH=0
@@ -45,7 +44,6 @@ Options:
   --prefix <dir>        install into <dir> instead of ~/.burn
   --toolchain <version> the Burn version to install first (default: the latest)
   --from-source         build Burn and burnup from source instead of downloading them
-  --install-rust        install Rust with rustup if a source build needs it
   --no-ash              do not install ash, the package manager
   --no-modify-path      do not add ~/.burn/bin to your shell profile
   -h, --help            show this help
@@ -75,7 +73,6 @@ while [ $# -gt 0 ]; do
             shift
             ;;
         --install-rust)
-            INSTALL_RUST=1
             shift
             ;;
         --no-ash)
@@ -138,19 +135,8 @@ prebuilt() {
     mv -f "$WORK/burnup" "$BIN/burnup"
 }
 
-ensure_cargo() {
-    need cargo && return 0
-    if [ -x "$HOME/.cargo/bin/cargo" ]; then
-        PATH="$HOME/.cargo/bin:$PATH"
-        export PATH
-        return 0
-    fi
-    [ "$INSTALL_RUST" -eq 1 ] || die "building Burn needs Rust, but cargo was not found. Install it from https://rustup.rs or rerun with --install-rust"
-    step "Installing Rust with rustup"
-    download "https://sh.rustup.rs" "$WORK/rustup.sh" || die "could not download rustup"
-    sh "$WORK/rustup.sh" -y --profile minimal >/dev/null || die "rustup failed"
-    PATH="$HOME/.cargo/bin:$PATH"
-    export PATH
+ensure_cc() {
+    need cc || need gcc || need clang || die "building Burn needs a C compiler, but none was found (install Xcode command line tools on macOS, or gcc or clang)"
 }
 
 clone() {
@@ -163,7 +149,7 @@ clone() {
 
 from_source() {
     need git || die "git is needed to download Burn"
-    ensure_cargo
+    ensure_cc
     name="$(printf '%s' "$BURN_REF" | tr '/' '-')"
     toolchain="$PREFIX/toolchains/$name"
     if [ ! -x "$toolchain/bin/burn" ]; then
