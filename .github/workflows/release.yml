@@ -3,9 +3,18 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to create and release, e.g. v0.3.0 (must match VERSION in src/main.bn and version in burn.toml)"
+        required: true
 
 permissions:
   contents: write
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+  BURN_VERSION: "26.1.0"
 
 jobs:
   build:
@@ -16,21 +25,28 @@ jobs:
             asset: burnup-linux-x86_64
           - os: macos-15-intel
             asset: burnup-macos-x86_64
-          - os: macos-latest
+          - os: macos-15
             asset: burnup-macos-aarch64
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: The tag matches the version
+        shell: bash
+        run: |
+          version="$(sed -n 's/^const VERSION = "\(.*\)"/\1/p' src/main.bn)"
+          manifest="$(sed -n 's/^version = "\(.*\)"/\1/p' burn.toml)"
+          [ "$TAG" = "v$version" ] && [ "$TAG" = "v$manifest" ] || { echo "tag $TAG does not match burnup $version (burn.toml: $manifest)"; exit 1; }
       - uses: burnlang/action-runner@v1
         with:
-          version: master
+          version: ${{ env.BURN_VERSION }}
       - name: Build burnup
         run: |
           burn build --target native -o "${{ matrix.asset }}"
           "./${{ matrix.asset }}" version
-      - uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v4
         with:
-          files: ${{ matrix.asset }}
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
 
   windows:
     runs-on: ubuntu-latest
@@ -39,6 +55,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: burnlang/burn
+          ref: v${{ env.BURN_VERSION }}
           path: burn-src
       - name: mingw-w64, the C compiler for Windows
         run: |
@@ -51,6 +68,29 @@ jobs:
             sh burn-src/scripts/native-runtime.sh "$RUNNER_TEMP/runtime-windows"
           BURN_PLATFORM=windows-x86_64 BURN_RUNTIME_DIR="$RUNNER_TEMP/runtime-windows" BURN_CC=x86_64-w64-mingw32-gcc \
             "$RUNNER_TEMP/burn/bin/burn" build -o burnup-windows-x86_64
+          test -f burnup-windows-x86_64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: burnup-windows-x86_64.exe
+          path: burnup-windows-x86_64.exe
+
+  release:
+    needs: [build, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Checksums
+        run: cd assets && sha256sum burnup-* > SHA256SUMS
       - uses: softprops/action-gh-release@v2
         with:
-          files: burnup-windows-x86_64.exe
+          tag_name: ${{ env.TAG }}
+          target_commitish: ${{ github.sha }}
+          name: burnup ${{ env.TAG }}
+          prerelease: ${{ contains(env.TAG, '-') }}
+          generate_release_notes: true
+          files: |
+            assets/burnup-*
+            assets/SHA256SUMS
