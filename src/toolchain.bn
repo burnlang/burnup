@@ -195,11 +195,7 @@ pub fun resolve(spec: string): Target {
         if (len(tags) > 0) {
             return Target { name: tags[0], kind: "tag", ref: tags[0], rev: r.tags[tags[0]]!! }
         }
-        var branch = r.headBranch
-        if (branch == "") {
-            branch = "master"
-        }
-        return Target { name: branch, kind: "branch", ref: branch, rev: r.head }
+        die("Burn has no release yet", "install a branch by name, for example `burnup install master`")
     }
     if (r.heads[spec] != null) {
         return Target { name: spec, kind: "branch", ref: spec, rev: r.heads[spec]!! }
@@ -440,7 +436,13 @@ pub fun install(t: Target, force: bool): Toolchain {
     Files.makeDir(toolchainsDir())
     var source = "release"
     step("Installing", "Burn ${t.name}")
-    if (t.kind != "tag" || !fromRelease(t, partial)) {
+    if (t.kind == "tag") {
+        if (!fromRelease(t, partial)) {
+            removeAll(partial)
+            releaseLock(t.name)
+            die("cannot download Burn ${t.name} for ${platform()}", "check your connection; if it keeps failing, this release may have no build for ${platform()}: see `burnup list --remote` for newer ones")
+        }
+    } else {
         source = "source"
         fromSource(t, partial)
     }

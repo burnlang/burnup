@@ -33,12 +33,13 @@ burnup install master        # the newest commit, built from source
 burnup default 26.1          # use it everywhere
 burnup list                  # installed versions
 burnup list --remote         # versions that can be installed
-burnup update                # rebuild branch versions that moved, and update ash
+burnup update                # download the newest release, make it the default, update ash
 burnup uninstall master
 ```
 
 A version is a release (`26.1`, `v26.1.0`, `^26.1`), `latest`, a branch such as `master`, or a commit. Releases
-are downloaded prebuilt; branches and commits are built from source, which needs a C compiler. Burn is written in
+are downloaded prebuilt, and `burnup update` only ever downloads the newest release. A branch or commit is built
+from source, only when you ask for it by name, which needs a C compiler. Burn is written in
 Burn; a source build starts from the seed in the checkout, the compiler as assembly, which the C compiler assembles.
 
 ## Projects

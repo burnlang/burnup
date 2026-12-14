@@ -10,7 +10,7 @@ import "win.bn"
 import "std/math"
 import "std/time"
 
-const VERSION = "0.3.0"
+const VERSION = "0.4.0"
 
 priv fun help() {
     print(bold("burnup") + " " + VERSION + " - installs and switches Burn versions")
@@ -21,7 +21,7 @@ priv fun help() {
     print("  burnup default [version]        show or set the version used everywhere")
     print("  burnup list                     installed versions")
     print("  burnup list --remote            versions that can be installed")
-    print("  burnup update                   update branch versions like master, and ash")
+    print("  burnup update                   download the newest release, make it the default, update ash")
     print("")
     print(bold("Projects"))
     print("  burnup pin <version>            use a version in this project (burn.toml) or folder")
@@ -35,7 +35,8 @@ priv fun help() {
     print("  burnup self update              update burnup itself")
     print("  burnup self uninstall           remove Burn, burnup and everything they installed")
     print("")
-    print("A version is a release like 26.1 or v26.1.0, `latest`, a branch like `master`, or a commit.")
+    print("A version is a release like 26.1 or v26.1.0, or `latest`. Releases are downloaded; a branch like")
+    print("`master` or a commit is built from source, only when you ask for it by name.")
     print("Projects pin one with  burn = \"26.1\"  in the [package] section of burn.toml.")
 }
 
@@ -196,39 +197,28 @@ priv fun cmdList(args: [string]) {
 }
 
 priv fun cmdUpdate(args: [string]) {
-    var list = installed()
-    var r = remote()
-    if (r.error != "") {
-        die("cannot reach ${burnRepo()}: ${r.error}", "")
-    }
-    var updated = 0
-    for (t in list) {
-        var head = r.heads[t.name]
-        if (head != null && t.source != "link" && head!! != t.rev) {
-            install(Target { name: t.name, kind: "branch", ref: t.name, rev: head!! }, true)
-            updated += 1
-        }
-    }
-    var tags = versionTags(r)
-    var newest = ""
-    for (t in tags) {
-        if (newest == "" && parseVersion(t).pre == "") {
-            newest = t
-        }
-    }
-    if (newest == "" && len(tags) > 0) {
-        newest = tags[0]
-    }
+    var latest = resolve("latest")
+    var newest = readToolchain(latest.name) ?? install(latest, false)
     var d = defaultName()
+    var current = findInstalled(d)
     var dv = parseVersion(d)
-    if (newest != "" && dv.ok && compareVersions(parseVersion(newest), dv) > 0) {
-        print("")
-        print("Burn ${newest} is out. Switch with:  burnup default ${newest}")
+    var linked = current != null && current!!.source == "link"
+    if (d != newest.name && !linked && (!dv.ok || compareVersions(parseVersion(newest.name), dv) > 0)) {
+        setDefault(newest.name)
+        if (d == "") {
+            step("Default", "Burn ${newest.name}")
+        } else {
+            step("Default", "Burn ${newest.name} (was ${d})")
+        }
+    } else {
+        step("Finished", "Burn ${newest.name} is the newest release")
     }
-    if (updated == 0) {
-        step("Finished", "the installed branch versions are up to date")
+    for (t in installed()) {
+        if (t.source == "source" && t.name != newest.name) {
+            print(dim("  ${t.name} was built from source and is not updated; rebuild it with `burnup install --force ${t.name}`, or remove it with `burnup uninstall ${t.name}`"))
+        }
     }
-    if (!contains(args, "--no-ash") && Files.isFile(binDir() + "/ash")) {
+    if (!contains(args, "--no-ash") && Files.isFile(binDir() + "/" + exe("ash"))) {
         installAsh(activeToolchain(true))
     }
 }
@@ -459,7 +449,7 @@ priv fun cmdSelf(args: [string]) {
         what = args[0]
     }
     if (what == "update") {
-        selfUpdate(activeToolchain(true))
+        selfUpdate()
     } else if (what == "uninstall") {
         var home = burnHome()
         removePathLines()
