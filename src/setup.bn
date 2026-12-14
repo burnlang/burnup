@@ -242,75 +242,36 @@ pub fun installAsh(t: Toolchain) {
     step("Installed", "ash")
 }
 
-/**
- * Toolchain `t` updated to the newest commit of its branch, for building a burnup that needs a newer Burn than the
- * one installed; null when `t` is not a branch, is linked, or is already up to date.
- */
-fun newerToolchain(t: Toolchain): Toolchain? {
-    if (t.source == "link") {
-        return null
-    }
-    var r = remote()
-    if (r.error != "") {
-        return null
-    }
-    var head = r.heads[t.name]
-    if (head == null || head!! == t.rev) {
-        return null
-    }
-    step("Updating", "Burn ${t.name}, which is older than this burnup needs")
-    return install(Target { name: t.name, kind: "branch", ref: t.name, rev: head!! }, true)
-}
-
-pub fun selfUpdate(t: Toolchain) {
+/** Replaces this burnup with the build of the latest burnup release for this platform. */
+pub fun selfUpdate() {
     var base = env("BURNUP_RELEASES")
     if (base == "") {
         base = "https://github.com/burnlang/burnup/releases/latest/download"
     }
     var target = selfPath()
     var fresh = binDir() + "/" + exe("burnup-new")
-    var got = Process.output("curl", ["-fsSL", "-o", fresh, base + "/burnup-" + platform() + exeSuffix()])
-    if (got.code == 0 && (isWindows() || Process.run("chmod", ["+x", fresh]) == 0) && Process.output(fresh, ["version"]).code == 0) {
-        clearPath(target)
-        Files.rename(fresh, target)
-        if (isWindows()) {
-            writeShims()
-        }
-        step("Updated", "burnup from the latest release")
-        return
-    }
     removeAll(fresh)
-    var repo = env("BURNUP_REPO")
-    if (repo == "") {
-        repo = "https://github.com/burnlang/burnup"
+    var url = base + "/burnup-" + platform() + exeSuffix()
+    var got = Process.output("curl", ["-fsSL", "-o", fresh, url])
+    if (got.code != 0) {
+        removeAll(fresh)
+        die("cannot download burnup from ${url}", "check your connection and try again")
     }
-    var dir = burnHome() + "/tmp/burnup-src"
-    removeAll(dir)
-    step("Building", "burnup from ${repo}")
-    if (git(["clone", "-q", "--depth", "1", repo, dir]).code != 0) {
-        die("cannot download burnup from ${repo}", "")
+    var ran = 0
+    if (!isWindows()) {
+        ran = Process.run("chmod", ["+x", fresh])
     }
-    Process.setCwd(dir)
-    var built = Process.output(burnIn(t.dir), ["build", "--target", "native", "-o", binDir() + "/burnup-new"])
-    if (built.code != 0 || !Files.isFile(fresh)) {
-        var newer = newerToolchain(t)
-        if (newer != null) {
-            Process.setCwd(dir)
-            built = Process.output(burnIn(newer.dir), ["build", "--target", "native", "-o", binDir() + "/burnup-new"])
-        }
-    }
-    if (built.code != 0 || !Files.isFile(fresh)) {
-        eprint(built.out + built.err)
-        removeAll(dir)
-        die("burnup does not build with Burn ${t.name}", "update Burn with `burnup update`, then run `burnup self update` again")
+    var version = Process.output(fresh, ["version"])
+    if (ran != 0 || version.code != 0 || !startsWith(version.out, "burnup ")) {
+        removeAll(fresh)
+        die("the downloaded burnup does not run on this computer", "")
     }
     clearPath(target)
     Files.rename(fresh, target)
     if (isWindows()) {
         writeShims()
     }
-    removeAll(dir)
-    step("Updated", "burnup")
+    step("Updated", trim(version.out))
 }
 
 /** The extension of programs: `.exe` on Windows. */

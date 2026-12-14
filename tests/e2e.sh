@@ -37,6 +37,8 @@ for tag in v1.0.0 v1.1.0 v2.0.0-beta; do
     mkdir -p "$work/releases/$tag"
     tar -czf "$work/releases/$tag/burn-$platform.tar.gz" -C "$work/dist" burn
 done
+git -C "$repo" commit -q --allow-empty -m "v0.9.0"
+git -C "$repo" tag v0.9.0
 export BURN_REPO="$repo" BURN_RELEASES="file://$work/releases"
 
 mkdir -p "$BURN_HOME/bin"
@@ -109,6 +111,25 @@ if $BURNUP install 9.9 2>"$work/err"; then fail "a missing version was accepted"
 expect "$(cat "$work/err")" "there is no Burn version called"
 expect "$(cat "$work/err")" "v1.1.0"
 expect "$($BURNUP list --remote)" "v2.0.0-beta"
+if $BURNUP install 0.9 2>"$work/err"; then fail "a release without a build was accepted"; fi
+expect "$(cat "$work/err")" "cannot download Burn v0.9.0"
+[ ! -e "$BURN_HOME/toolchains/v0.9.0" ] || fail "a release without a build was built from source"
+
+$BURNUP default 1.0 >/dev/null 2>&1
+out="$($BURNUP update --no-ash 2>&1)"
+expect "$out" "Default Burn v1.1.0 (was v1.0.0)"
+[ "$($BURNUP default)" = "v1.1.0" ] || fail "update did not make the newest release the default"
+out="$($BURNUP update --no-ash 2>&1)"
+expect "$out" "Burn v1.1.0 is the newest release"
+
+cp -R "$dist" "$BURN_HOME/toolchains/master"
+printf 'name = "master"\nref = "master"\nrev = "0000000"\nsource = "source"\nversion = "0"\n' >"$BURN_HOME/toolchains/master/burnup.toml"
+$BURNUP default master >/dev/null 2>&1
+out="$($BURNUP update --no-ash 2>&1)"
+expect "$out" "Default Burn v1.1.0 (was master)"
+expect "$out" "master was built from source and is not updated"
+if printf '%s' "$out" | grep -q "Building"; then fail "update built Burn from source: $out"; fi
+[ "$($BURNUP default)" = "v1.1.0" ] || fail "update did not move the default off master"
 
 if $BURNUP link loop "$BURN_HOME" 2>"$work/err"; then fail "linking the burnup home was accepted"; fi
 expect "$(cat "$work/err")" "is a burnup shim"
